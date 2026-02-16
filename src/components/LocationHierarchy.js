@@ -133,7 +133,7 @@ const LocationHierarchy = () => {
     }
   };
 
-  // --- API: DELETE LOCATION ---
+  
   const handleDelete = async (id) => {
     if (window.confirm("Are you sure you want to delete this location? All sub-locations inside it will also be deleted!")) {
       try {
