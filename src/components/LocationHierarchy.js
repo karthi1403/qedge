@@ -138,7 +138,7 @@ const LocationHierarchy = () => {
     if (window.confirm("Are you sure you want to delete this location? All sub-locations inside it will also be deleted!")) {
       try {
         await axios.delete(`${API_URL}/${id}`);
-        // Re-fetch the updated tree from DB
+        // Re-fetch the updated tree from 
         fetchLocations();
       } catch (error) {
         console.error("Error deleting location:", error);
