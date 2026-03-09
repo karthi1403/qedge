@@ -1,17 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import { assetApi, locationApi } from '../api/services';
+import { useAuth } from "../context/AuthContext";
 
 export default function AssetManagement() {
+  const { activeTenant, user } = useAuth();
+  const resolvedTenant = activeTenant || user?.tenant_id;
   const [assets, setAssets] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
-  
+  const [locations, setLocations] = useState([]);
+
   const [activeTab, setActiveTab] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // ---------------------------------------------------------
-  // MODAL, FORM & TOAST STATE
-  // ---------------------------------------------------------
+
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null); 
   
@@ -25,15 +27,15 @@ export default function AssetManagement() {
   const initialFormState = {
     name: '',
     asset_type: '',
-    location_id: 1, 
+    location_id: '', 
     status: 'Active',
     next_maintenance_date: ''
   };
   const [formData, setFormData] = useState(initialFormState);
 
-  // ---------------------------------------------------------
+
   // HELPER FUNCTIONS
-  // ---------------------------------------------------------
+
   const showToast = (message, type = 'success') => {
     setToast({ visible: true, message, type });
     setTimeout(() => {
@@ -41,54 +43,119 @@ export default function AssetManagement() {
     }, 3000);
   };
 
-  const handleInputChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
+ const handleInputChange = (e) => {
+  const value =
+    e.target.name === "location_id"
+      ? parseInt(e.target.value)
+      : e.target.value;
 
-  // ---------------------------------------------------------
+  setFormData({ ...formData, [e.target.name]: value });
+};
+
+
+
   // API CALLS
-  // ---------------------------------------------------------
-  useEffect(() => {
-    fetchAssets();
-  }, []);
+ 
+ 
+ const fetchAssets = async () => {
+  try {
+    setIsLoading(true);
 
-  const fetchAssets = async () => {
-    try {
-      setIsLoading(true);
-      const response = await axios.get('http://127.0.0.1:5000/assets/');
-      setAssets(response.data);
-    } catch (err) {
-      setError("Failed to load assets.");
-      showToast("Failed to load data from server.", "error");
-    } finally {
-      setIsLoading(false); 
+    if (!resolvedTenant) {
+      showToast("No tenant found. Please log in again.", "error");
+      return;
     }
-  };
+
+    const response = await assetApi.getAll({ tenantId: resolvedTenant });
+    setAssets(response.data?.data || response.data || []);
+
+  } catch (err) {
+    setError("Failed to load assets.");
+    showToast("Failed to load data from server.", "error");
+  } finally {
+    setIsLoading(false);
+  }
+};
+const fetchLocations = async () => {
+  try {
+    if (!resolvedTenant) return;
+
+    const response = await locationApi.getAll(resolvedTenant);
+    
+    const flatLocations = flattenLocations(response.data?.data || response.data || []);
+    setLocations(flatLocations);
+
+    if (!editingId && flatLocations.length > 0) {
+      setFormData(prev => ({
+        ...prev,
+        location_id: flatLocations[0].id
+      }));
+    }
+
+  } catch (err) {
+    console.error("Failed to fetch locations", err);
+  }
+};
+
+useEffect(() => {
+  fetchAssets();
+  fetchLocations();
+}, [resolvedTenant]);
+
+
+const flattenLocations = (nodes) => {
+  let flat = [];
+  nodes.forEach(node => {
+    flat.push({ id: node.id, name: node.name });
+    if (node.children && node.children.length > 0) {
+      flat = flat.concat(flattenLocations(node.children));
+    }
+  });
+  return flat;
+};
+
+
+
+
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      if (editingId) {
-        // UPDATE (PUT)
-        const response = await axios.put(`http://127.0.0.1:5000/assets/${editingId}`, formData);
-        setAssets(assets.map(asset => asset.id === editingId ? response.data : asset));
-        showToast("Asset updated successfully!", "success");
-      } else {
-        // CREATE (POST)
-        // FIXED 308 ERROR: Added trailing slash to /assets/
-        const response = await axios.post('http://127.0.0.1:5000/assets/', formData);
-        setAssets([...assets, response.data]); 
-        showToast("New asset added successfully!", "success");
-      }
-      
-      setIsFormModalOpen(false);
-      setFormData(initialFormState);
-      setEditingId(null);
-    } catch (err) {
-      console.error("Error saving asset:", err);
-      showToast("Failed to save asset. Check missing fields.", "error");
-    }
+  e.preventDefault();
+
+  if (!resolvedTenant) {
+    showToast("No tenant found.", "error");
+    return;
+  }
+
+  const payload = {
+    ...formData,
+    status:
+      formData.status.toLowerCase() === "faulty"
+        ? "fault"
+        : formData.status.toLowerCase()
   };
+
+  try {
+    if (editingId) {
+      const response = await assetApi.update(editingId, payload);
+      const updated = response.data?.data || response.data;
+      setAssets(assets.map((asset) => asset.id === editingId ? updated : asset));
+      showToast("Asset updated successfully!");
+    } else {
+      const response = await assetApi.create(payload);
+      const created = response.data?.data || response.data;
+      setAssets([...assets, created]);
+      showToast("New asset added successfully!");
+    }
+
+    setIsFormModalOpen(false);
+    setFormData(initialFormState);
+    setEditingId(null);
+  } catch (err) {
+    console.error(err);
+    showToast(err.response?.data?.message || "Failed to save asset.", "error");
+  }
+};
+
 
   const initiateDelete = (asset) => {
     setAssetToDelete(asset);
@@ -98,7 +165,7 @@ export default function AssetManagement() {
   const confirmDelete = async () => {
     if (!assetToDelete) return;
     try {
-      await axios.delete(`http://127.0.0.1:5000/assets/${assetToDelete.id}`);
+      await assetApi.delete(assetToDelete.id);
       setAssets(assets.filter(asset => asset.id !== assetToDelete.id));
       showToast(`${assetToDelete.name} deleted successfully.`, "success");
     } catch (err) {
@@ -110,9 +177,9 @@ export default function AssetManagement() {
     }
   };
 
-  // ---------------------------------------------------------
+ 
   // BUTTON CLICKS & FILTERING
-  // ---------------------------------------------------------
+
   const handleAddClick = () => {
     setEditingId(null); 
     setFormData(initialFormState); 
@@ -120,11 +187,16 @@ export default function AssetManagement() {
   };
 
   const handleEditClick = (asset) => {
-    setEditingId(asset.id); 
+    
+    setEditingId(asset.id);
+
+    console.log(asset.next_maintenance_date);
+    
+     
     setFormData({
       name: asset.name,
       asset_type: asset.asset_type,
-      location_id: asset.location?.id || 1, 
+      location_id: asset.location?.id , 
       // Ensure the status matches the dropdown options nicely
       status: asset.status === 'fault' ? 'Faulty' : asset.status ? asset.status.charAt(0).toUpperCase() + asset.status.slice(1) : 'Active',
       next_maintenance_date: asset.next_maintenance_date || '' 
@@ -146,14 +218,18 @@ export default function AssetManagement() {
   });
 
   const getStatusBadge = (status) => {
-    const normalizedStatus = (status || '').toLowerCase(); 
-    switch (normalizedStatus) {
-      case 'active': return <span className="px-3 py-1 text-xs border border-green-400 text-green-600 bg-green-50 rounded-full capitalize">Active</span>;
-      case 'fault': return <span className="px-3 py-1 text-xs border border-red-400 text-red-600 bg-red-50 rounded-full capitalize">Faulty</span>;
-      case 'maintenance': return <span className="px-3 py-1 text-xs border border-orange-400 text-orange-600 bg-orange-50 rounded-full capitalize">Maintenance</span>;
-      default: return <span className="px-3 py-1 text-xs border border-gray-400 text-gray-600 bg-gray-50 rounded-full capitalize">{status}</span>;
-    }
-  };
+  switch ((status || '').toLowerCase()) {
+    case 'active':
+      return <span className="px-3 py-1 text-xs border border-green-400 text-green-600 bg-green-50 rounded-full">Active</span>;
+    case 'fault':
+      return <span className="px-3 py-1 text-xs border border-red-400 text-red-600 bg-red-50 rounded-full">Faulty</span>;
+    case 'maintenance':
+      return <span className="px-3 py-1 text-xs border border-orange-400 text-orange-600 bg-orange-50 rounded-full">Maintenance</span>;
+    default:
+      return <span className="px-3 py-1 text-xs border border-gray-400 text-gray-600 bg-gray-50 rounded-full">{status}</span>;
+  }
+};
+
 
   if (isLoading) return <div className="p-8 text-center text-gray-500 flex justify-center items-center min-h-screen">Loading assets...</div>;
 
@@ -288,6 +364,31 @@ export default function AssetManagement() {
                 <label className="block text-[13px] font-semibold text-[#334155] mb-1.5">Type (e.g., CNC Machine)</label>
                 <input required type="text" name="asset_type" value={formData.asset_type} onChange={handleInputChange} className="w-full border border-gray-300 p-2.5 rounded-md focus:ring-1 focus:ring-blue-600 outline-none text-sm" />
               </div>
+
+              <div>
+  <label className="block text-[13px] font-semibold text-[#334155] mb-1.5">
+    Location
+  </label>
+  {locations.length > 0 ? (
+    <select
+      name="location_id"
+      value={formData.location_id}
+      onChange={handleInputChange}
+      className="w-full border border-gray-300 p-2.5 rounded-md bg-white focus:ring-1 focus:ring-blue-600 outline-none text-sm"
+    >
+      <option value="">Select a location</option>
+      {locations.map(loc => (
+        <option key={loc.id} value={loc.id}>
+          {loc.name}
+        </option>
+      ))}
+    </select>
+  ) : (
+    <p className="text-xs text-orange-500 border border-orange-200 bg-orange-50 rounded-md p-2.5">
+      No locations found. Please add locations first in Master Settings → Locations.
+    </p>
+  )}
+</div>
 
               <div>
                 <label className="block text-[13px] font-semibold text-[#334155] mb-1.5">Status</label>

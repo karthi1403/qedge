@@ -10,22 +10,22 @@ const AuthContainer = () => {
       
       <div className="relative bg-white rounded-2xl shadow-xl overflow-hidden w-full max-w-4xl min-h-[550px] flex">
         
-        {/* --- SIGN UP FORM (The Fix) --- */}
-        {/* MOVED TO RIGHT: When active, this sits at 'left-1/2' (50%), not 'left-0' */}
+        {/* --- SIGN UP FORM  */}
+        
         <div className={`absolute top-0 h-full transition-all duration-700 ease-in-out w-1/2 flex items-center justify-center
           ${isSignUp ? 'left-1/2 opacity-100 z-20' : 'left-1/2 opacity-0 z-10'}`}>
           <UserRegistration />
         </div>
 
         {/* --- LOGIN FORM --- */}
-        {/* MOVED TO LEFT: This stays on the left side */}
+        
         <div className={`absolute top-0 h-full transition-all duration-700 ease-in-out w-1/2 flex items-center justify-center
           ${isSignUp ? 'left-0 opacity-0 z-10' : 'left-0 opacity-100 z-20'}`}>
           <LoginUser />
         </div>
 
         {/* --- OVERLAY --- */}
-        {/* Starts on the Right (left-1/2). Slides to Left (-translate-x-full) when Sign Up is clicked. */}
+        
         <div className={`absolute top-0 left-1/2 w-1/2 h-full overflow-hidden transition-transform duration-700 ease-in-out z-50 rounded-l-[100px]
           ${isSignUp ? '-translate-x-full rounded-l-none rounded-r-[100px]' : ''}`}>
           

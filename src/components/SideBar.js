@@ -6,13 +6,14 @@ const SideBar = () => {
   const location = useLocation();
   
   // 1. STATE MANAGEMENT
-  // We use separate states for each dropdown to allow them to open/close independently.
   const [isMasterSettingsOpen, setIsMasterSettingsOpen] = useState(false);
   const [isModbusConfigOpen, setIsModbusConfigOpen] = useState(false);
+  const [isDataMonitoringOpen, setIsDataMonitoringOpen] = useState(false);
 
   // 2. HELPER FUNCTIONS
   // Exact match for standard links
   const isActive = (path) => location.pathname === path;
+  
   
   // Partial match helper: useful for keeping parent dropdowns highlighted 
   // when a child route is currently active.
@@ -35,6 +36,9 @@ const SideBar = () => {
     // Modbus Config children
     if (location.pathname.startsWith('/modbus-config')) {
         setIsModbusConfigOpen(true);
+    }
+    if (['/data-monitoring', '/modbus-data-monitoring'].includes(location.pathname)) {
+      setIsDataMonitoringOpen(true);
     }
   }, [location.pathname]);
 
@@ -106,14 +110,14 @@ const SideBar = () => {
             <span className="font-medium">Asset Management</span>
         </Link>
 
+        {/* IoT Controllers */}
         <Link to="/controllers" className={`${baseItemClass} ${isActive('/controllers') ? activeItemClass : inactiveItemClass}`}>
-            {icon}
-            <span className="font-medium">IoT Controllers</span>
+          {icon} <span className="font-medium">IoT Controllers</span>
         </Link>
 
+        {/* Asset-IoT Mapping */}
         <Link to="/assest-iot-mapping" className={`${baseItemClass} ${isActive('/assest-iot-mapping') ? activeItemClass : inactiveItemClass}`}>
-            {icon}
-            <span className="font-medium">Asset-IoT Mapping</span>
+          {icon} <span className="font-medium">Asset-IoT Mapping</span>
         </Link>
 
         {/* --- MODBUS CONFIG DROPDOWN (NEW) --- */}
@@ -165,10 +169,46 @@ const SideBar = () => {
         </div>
 
         {/* Standard Links Continued */}
-        <Link to="/data-monitoring" className={`${baseItemClass} ${isActive('/data-monitoring') ? activeItemClass : inactiveItemClass}`}>
-            {icon}
-            <span className="font-medium">Data Monitoring</span>
-        </Link>
+         <div>
+          <div
+            onClick={() => setIsDataMonitoringOpen(!isDataMonitoringOpen)}
+            className={`flex items-center justify-between ${baseItemClass} ${
+              isChildActive('/data-monitoring') || isChildActive('/modbus-data-monitoring')
+                ? activeItemClass
+                : inactiveItemClass
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              {icon}
+              <span className="font-medium">Data Monitoring</span>
+            </div>
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className={`w-4 h-4 transition-transform duration-200 ${isDataMonitoringOpen ? 'rotate-180' : ''}`}
+              fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+
+          {isDataMonitoringOpen && (
+            <div className="relative pl-9 mt-1 space-y-1">
+              <div className="absolute left-6 top-0 bottom-2 w-px bg-gray-200" />
+              <Link
+                to="/data-monitoring"
+                className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${isActive('/data-monitoring') ? activeItemClass : childInactiveClass}`}
+              >
+                {icon} <span className="font-medium">Asset-IoT Data Monitoring</span>
+              </Link>
+              <Link
+                to="/modbus-data-monitoring"
+                className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${isActive('/modbus-data-monitoring') ? activeItemClass : childInactiveClass}`}
+              >
+                {icon} <span className="font-medium">Modbus Data Monitoring</span>
+              </Link>
+            </div>
+          )}
+        </div>
 
         <Link to="/alert-setting" className={`${baseItemClass} ${isActive('/alert-setting') ? activeItemClass : inactiveItemClass}`}>
             {icon}

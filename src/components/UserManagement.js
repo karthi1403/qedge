@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import { useAuth } from "../context/AuthContext";
+import { userApi } from "../api/services";
 
 const iconGuard = (
   <svg width="13" height="13" viewBox="0 0 13 13" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -8,9 +9,9 @@ const iconGuard = (
 );
 
 const UserManagement = () => {
-  // ---------------------------------------------------------
-  // 1. DATA & UI STATE
-  // ---------------------------------------------------------
+  
+  //  DATA & UI STATE
+
   const [users, setUsers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -26,12 +27,12 @@ const UserManagement = () => {
   const initialFormState = { name: '', email: '', role: 'Viewer' };
   const [formData, setFormData] = useState(initialFormState);
 
-  // Replace this with your actual backend URL
-  const API_URL = 'http://127.0.0.1:5000/users';
+  const { activeTenant, user } = useAuth();
+  const resolvedTenant = activeTenant || user?.tenant_id;
 
-  // ---------------------------------------------------------
-  // 2. HELPER FUNCTIONS
-  // ---------------------------------------------------------
+  
+  //  HELPER FUNCTIONS
+  
   const showToast = (message, type = 'success') => {
     setToast({ visible: true, message, type });
     setTimeout(() => setToast({ visible: false, message: '', type: 'success' }), 3000);
@@ -41,49 +42,81 @@ const UserManagement = () => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  // ---------------------------------------------------------
-  // 3. API CALLS (Axios Logic)
-  // ---------------------------------------------------------
+  const getLoggedUser = () => {
+    const userString = localStorage.getItem("user");
+    if (!userString) return null;
+    return JSON.parse(userString);
+  };
+
+  
+  // 3. API CALLS (Using services.js)
+  
   
   // FETCH USERS (GET)
   useEffect(() => {
-    fetchUsers();
-  }, []);
+    fetchUsers(); 
+  }, [resolvedTenant]);
 
   const fetchUsers = async () => {
     try {
       setIsLoading(true);
-      const response = await axios.get(API_URL);
-      setUsers(response.data);
+
+      if (!resolvedTenant) {
+        setIsLoading(false);
+        return;
+      }
+
+      const response = await userApi.getAll({ tenantId: resolvedTenant });
+      setUsers(response.data?.data || response.data || []);
+
     } catch (error) {
-      console.error("Fetch Error:", error);
+      console.error("Fetch Users Error:", error);
       showToast("Failed to load users.", "error");
     } finally {
       setIsLoading(false);
     }
   };
 
-  // CREATE OR UPDATE USER (POST / PUT)
   const handleSaveUser = async (e) => {
     e.preventDefault();
     if (!formData.name || !formData.email) return;
 
     try {
       if (isEditing) {
-        // --- UPDATE ---
-        const response = await axios.put(`${API_URL}/${currentUserId}`, formData);
-        setUsers(users.map(user => user.id === currentUserId ? response.data : user));
+        const payload = {
+          full_name: formData.name,
+          
+          email: formData.email,
+          role: formData.role.toLowerCase(),
+          parent_id: user?.id,
+          tenant_id: resolvedTenant
+        };
+
+        const response = await userApi.update(currentUserId, payload);
+        const updatedUser = response.data?.data || response.data;
+        setUsers(users.map(u => u.id === currentUserId ? updatedUser : u));
         showToast("User updated successfully!");
+
       } else {
-        // --- CREATE ---
-        const response = await axios.post(API_URL, formData);
-        setUsers([...users, response.data]);
+        const payload = {
+          full_name: formData.name,
+          
+          email: formData.email,
+          role: formData.role.toLowerCase(),
+          parent_id: user?.id
+        };
+
+        const response = await userApi.create(payload);
+        const newUser = response.data?.data || response.data;
+        setUsers([...users, newUser]);
         showToast("User created successfully!");
       }
+
       setIsModalOpen(false);
+
     } catch (error) {
-      console.error("Save Error:", error);
-      showToast("Failed to save user. Check backend logs.", "error");
+      console.error("Save Error:", error.response?.data || error);
+      showToast(error.response?.data?.message || error.response?.data?.error || "Failed to save user.", "error");
     }
   };
 
@@ -92,7 +125,9 @@ const UserManagement = () => {
     if (!userToDelete) return;
 
     try {
-      await axios.delete(`${API_URL}/${userToDelete}`);
+      // Using the service delete method
+      await userApi.delete(userToDelete);
+      
       setUsers(users.filter(user => user.id !== userToDelete));
       showToast("User deleted successfully!");
     } catch (error) {
@@ -104,9 +139,9 @@ const UserManagement = () => {
     }
   };
 
-  // ---------------------------------------------------------
-  // 4. MODAL HANDLERS & UI LOGIC
-  // ---------------------------------------------------------
+  
+  // MODAL HANDLERS & UI LOGIC
+  
   const openCreateModal = () => {
     setIsEditing(false);
     setFormData(initialFormState);
@@ -116,7 +151,14 @@ const UserManagement = () => {
   const openEditModal = (user) => {
     setIsEditing(true);
     setCurrentUserId(user.id);
-    setFormData({ name: user.name, email: user.email, role: user.role });
+
+    setFormData({
+      name: user.org_name || user.name || '',
+      email: user.email || '',
+      // Capitalize first letter for the dropdown match
+      role: user.role ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : 'Viewer'
+    });
+
     setIsModalOpen(true);
   };
 
@@ -126,22 +168,23 @@ const UserManagement = () => {
   };
 
   const filteredUsers = users.filter(user => 
-    (user.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (user.org_name || user.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
     (user.email || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   const getRoleBadgeStyle = (role) => {
-    switch (role) {
-      case 'Admin': return 'bg-blue-100 text-blue-600 border border-blue-200';
-      case 'Operator': return 'bg-orange-100 text-orange-600 border border-orange-200';
-      case 'Viewer': return 'bg-slate-500 text-white border border-slate-600';
+    const normalizedRole = (role || '').toLowerCase();
+    switch (normalizedRole) {
+      case 'admin': return 'bg-blue-100 text-blue-600 border border-blue-200';
+      case 'operator': return 'bg-orange-100 text-orange-600 border border-orange-200';
+      case 'viewer': return 'bg-slate-500 text-white border border-slate-600';
       default: return 'bg-gray-100 text-gray-600';
     }
   };
 
-  // ---------------------------------------------------------
+  
   // 5. RENDER
-  // ---------------------------------------------------------
+  
   if (isLoading) {
     return <div className="min-h-screen flex items-center justify-center bg-gray-50 text-gray-500">Loading users...</div>;
   }
@@ -195,7 +238,6 @@ const UserManagement = () => {
               <tr className="bg-gray-100 border-b border-gray-200">
                 <th className="px-6 py-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">User</th>
                 <th className="px-6 py-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">Role</th>
-                {/* Note: Your DB must return a date string like 'created_at' for this to show */}
                 <th className="px-6 py-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">Created</th>
                 <th className="px-6 py-4 text-xs font-semibold text-gray-600 uppercase tracking-wider text-right">Action</th>
               </tr>
@@ -206,24 +248,23 @@ const UserManagement = () => {
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center">
                       <div className="flex-shrink-0 h-10 w-10 rounded-full bg-blue-900 flex items-center justify-center text-white font-bold text-sm">
-                        {(user.name || 'U').charAt(0).toUpperCase()}
+                        {(user.full_name || 'U').charAt(0).toUpperCase()}
                       </div>
                       <div className="ml-4">
-                        <div className="text-sm font-medium text-gray-900">{user.name}</div>
+                        <div className="text-sm font-medium text-gray-900">{user.full_name}</div>
                         <div className="text-xs text-gray-500">{user.email}</div>
                       </div>
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-md ${getRoleBadgeStyle(user.role)}`}>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 capitalize">
                         {iconGuard}
                         {user.role}
                       </div>
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    {/* Fallback to 'Recently' if your backend doesn't send a date yet */}
                     <span className="text-sm text-gray-500">{user.created_at || 'Recently'}</span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">

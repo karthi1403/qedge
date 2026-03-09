@@ -1,77 +1,130 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import './App.css';
-import './index.css';
+import React from "react";
+import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import "./App.css";
+import { AuthProvider } from "./context/AuthContext";
 
-// Components
-import AuthContainer from './pages/AuthContainer';
-import DashBoard from './components/DashBoard'; // Updated Import
-import UserManagement from './components/UserManagement';
-import LocationHierarchy from './components/LocationHierarchy';
-import OrganizationHierarchy from './components/OrganizationHierarchy';
-import Asset from './components/AssetManagement';
-// Simple Placeholder for the Main Dashboard View
-const DashboardHome = () => (
-  <div className="p-8">
-    <h1 className="text-2xl font-bold text-gray-800">Dashboard Overview</h1>
-    <p className="text-gray-500 mt-2">Welcome to your industrial IoT overview.</p>
-    {/* You can add the charts/widgets component I gave you earlier here */}
-  </div>
-);
+// Pages & Components
+import AuthContainer from "./pages/AuthContainer";
+import DashBoard from "./components/DashBoard";
+import DashboardHome from "./components/DashboardHome";
+import UserManagement from "./components/UserManagement";
+import LocationHierarchy from "./components/LocationHierarchy";
+import OrganizationHierarchy from "./components/OrganizationHierarchy";
+import Asset from "./components/AssetManagement";
+import TenantManagement from "./pages/TenantManagement";
+import ProtectedRoute from "./components/ProtectedRoute";
+import IoTControllers from "./pages/IoTControllers";
+import AssetIoTDataMonitoring from "./pages/AssetIoTDataMonitoring";
+import { SensorDataProvider } from "./context/SensorDataContext";
+
+
 
 function App() {
   return (
-    <Router>
-      <div className="App">
-        <Routes>
-          
-          {/* Route 1: Login Page */}
-          <Route path="/" element={<AuthContainer />} />
+    <AuthProvider>
+      <SensorDataProvider>
+      <Router>
+        <div className="App">
+          <Routes>
+            {/* Public — Login / Register */}
+            <Route path="/" element={<AuthContainer />} />
 
-          {/* Route 2: Dashboard Home (Target of Login Button) */}
-          <Route 
-            path="/dashboard" 
-            element={
-              <DashBoard>
-                 <DashboardHome />
-              </DashBoard>
-            } 
-          />
+            {/* Super Admin Only */}
+            <Route
+              path="/tenants"
+              element={
+                <ProtectedRoute allowedRoles={["super_admin"]}>
+                  <TenantManagement />
+                </ProtectedRoute>
+              }
+            />
 
-          {/* Route 3: User Management */}
+            {/* Authenticated Users */}
+            <Route
+              path="/dashboard"
+              element={
+                <ProtectedRoute>
+                  <DashBoard>
+                    <DashboardHome />
+                  </DashBoard>
+                </ProtectedRoute>
+              }
+            />
 
-          <Route 
-            path="/users" 
-            element={
-              <DashBoard>
-                 <UserManagement />
-              </DashBoard>
-            } 
-          />
-{/* Route 4: Location Hierarchy */}
-          <Route
-            path="/locations"
-              element={ <DashBoard>
-                <LocationHierarchy /> 
-                </DashBoard> } />
+            {/* Admin + above for user management */}
+            <Route
+              path="/users"
+              element={
+                <ProtectedRoute allowedRoles={["admin", "tenant_admin", "super_admin"]}>
+                  <DashBoard>
+                    <UserManagement />
+                  </DashBoard>
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Admin + above for master settings */}
+            <Route
+              path="/locations"
+              element={
+                <ProtectedRoute>
+                  <DashBoard>
+                    <LocationHierarchy />
+                  </DashBoard>
+                </ProtectedRoute>
+              }
+            />
 
             <Route
-            path="/organization"
-              element={ <DashBoard>
-                <OrganizationHierarchy/>
-                </DashBoard> } />   
-
+              path="/organization"
+              element={
+                <ProtectedRoute>
+                  <DashBoard>
+                    <OrganizationHierarchy />
+                  </DashBoard>
+                </ProtectedRoute>
+              }
+            />
 
             <Route
-            path="/assets"
-              element={ <DashBoard>
-                <Asset/>
-                </DashBoard> } />    
-            
-        </Routes>
+              path="/assets"
+              element={
+                <ProtectedRoute>
+                  <DashBoard>
+                    <Asset />
+                  </DashBoard>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+                path="/controllers"
+                element={
+                  <ProtectedRoute>
+                    <DashBoard><IoTControllers /></DashBoard>
+                  </ProtectedRoute>
+                  
+                }
+              />
 
-      </div>
-    </Router>
+              {/* Asset-IoT Data Monitoring */}
+              <Route
+                path="/data-monitoring"
+                element={
+                  
+                  <ProtectedRoute>
+                    <DashBoard><AssetIoTDataMonitoring /></DashBoard>
+                  </ProtectedRoute>
+                 
+                }
+              />
+
+            {/* Catch-all */}
+            <Route path="*" element={<AuthContainer />} />
+          </Routes>
+        </div>
+      </Router>
+      </SensorDataProvider>
+    </AuthProvider>
   );
 }
 
